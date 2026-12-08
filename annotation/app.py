@@ -11,7 +11,12 @@ Layout:
     routes/         one module per feature (annotate, annotators, export, classify, iaa)
     templates/      index.html + annotate.html, split into partials under index/ and annotate/
 
-Env: RESUME_DB_PATH (default resume_extractions.db), SECRET_KEY.
+Data: candidates come from malaysia_crm_reviews/*.json, imported at startup into
+malaysia_crm_reviews.db (new files only; see crm_import.py). Annotations are stored
+in that same DB. resume_extractions.db is not used.
+
+Env: ANNOTATION_DB_PATH (default malaysia_crm_reviews.db),
+     CRM_REVIEWS_DIR (default malaysia_crm_reviews), SECRET_KEY.
 """
 
 import sqlite3
@@ -19,6 +24,8 @@ import os
 import logging
 
 from flask import Flask, g
+
+from annotation.crm_import import sync_crm_reviews
 
 # Import NER schema components
 from extraction.ner_schema import (
@@ -32,7 +39,8 @@ from extraction.ner_schema import (
 # 🔧 CONFIGURATION
 # =============================================================================
 
-DATABASE_PATH = os.environ.get("RESUME_DB_PATH", "resume_extractions.db")
+DATABASE_PATH = os.environ.get("ANNOTATION_DB_PATH", "malaysia_crm_reviews.db")
+CRM_REVIEWS_DIR = os.environ.get("CRM_REVIEWS_DIR", "malaysia_crm_reviews")
 HOST = "0.0.0.0"
 PORT = 5055
 DEBUG = True
@@ -40,6 +48,9 @@ DEBUG = True
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s - 🏷️ %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
+
+# Pull any new CRM review JSON files into the DB before components read it.
+sync_crm_reviews(CRM_REVIEWS_DIR, DATABASE_PATH)
 
 # =============================================================================
 # 🏗️ FLASK APP + NER COMPONENTS
@@ -52,6 +63,7 @@ app.secret_key = os.environ.get("SECRET_KEY", "fairy-ner-sparkle-2026")
 schema = EntitySchema()
 tokenizer = ResumeTokenizer()
 tagger = BIOTagger(schema)
+storage = AnnotationStorage(DATABASE_PATH)  # creates the ner_* tables, so it goes before the load below
 pre_annotator = PreAnnotator(schema)
 # 🧠 Auto-expand dictionaries from existing completed annotations!
 # Every annotated resume makes the pre-annotator smarter for the next one.
@@ -61,7 +73,6 @@ logger.info(f"📊 PreAnnotator dict stats: {pre_annotator.get_dict_stats()}")
 nested_handler = NestedEntityLayer(schema)
 edge_handler = EdgeCaseHandler()
 exporter = TrainingExporter(schema)
-storage = AnnotationStorage(DATABASE_PATH)
 
 iaa_engine = InterAnnotatorAgreement(DATABASE_PATH, schema)  # 📏 IAA metrics calculator
 
@@ -117,7 +128,7 @@ def main():
 
     if not os.path.exists(DATABASE_PATH):
         print(f"\n  ❌ Database not found: {DATABASE_PATH}")
-        print("  💡 Run your extraction pipeline first!")
+        print(f"  💡 Check that {CRM_REVIEWS_DIR}/ exists and holds the review JSON files.")
         exit(1)
 
     app.run(host=HOST, port=PORT, debug=DEBUG)

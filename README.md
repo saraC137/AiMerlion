@@ -75,6 +75,7 @@ Code is grouped by task:
 AiMerlion/
 ├── annotation/        # NER annotation tool (Flask, port 5055)
 │   ├── app.py         #   app, config, NER components, DB connection
+│   ├── crm_import.py  #   loads malaysia_crm_reviews/*.json into malaysia_crm_reviews.db
 │   ├── queries.py     #   read-only DB helpers
 │   ├── routes/        #   annotate, annotators, export, classify, iaa
 │   └── templates/     #   index.html, annotate.html + index/ and annotate/ partials

@@ -12,3 +12,6 @@ __pycache__/
 *.pyc
 *.gguf
 *.db
+
+# Malaysian CRM candidate reviews (personal data)
+malaysia_crm_reviews/
